@@ -41,7 +41,7 @@ const CustomTooltip = ({ active, payload }) => {
   return null;
 };
 
-export default function Home() {
+export default function Home({ userName }) {
   const [data, setData]       = useState(null);
   const [sipRows, setSipRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -81,7 +81,7 @@ export default function Home() {
     <div className="page">
       <div className="page-header">
         <div className="page-greeting">Welcome back</div>
-        <div className="page-title">Hi, Sairam 👋</div>
+        <div className="page-title">Hi, {userName || 'there'} 👋</div>
       </div>
 
       {/* Total Banner */}
