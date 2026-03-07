@@ -28,11 +28,10 @@ export default function Equity() {
 
   useEffect(() => { load(); }, [load]);
 
-  const showToast = (message, type = 'success') => setToast({ message, type });
+  const showToast  = (message, type = 'success') => setToast({ message, type });
   const closeToast = () => setToast(null);
-
-  const openAdd = () => { setForm(EMPTY); setEditing(null); setErrors({}); setModal(true); };
-  const openEdit = (row) => { setForm({ stock_name: row.stock_name, exchange: row.exchange, invested_date: row.invested_date, price_per_share: row.price_per_share, quantity: row.quantity }); setEditing(row.id); setErrors({}); setModal(true); };
+  const openAdd    = () => { setForm(EMPTY); setEditing(null); setErrors({}); setModal(true); };
+  const openEdit   = (row) => { setForm({ stock_name: row.stock_name, exchange: row.exchange, invested_date: row.invested_date, price_per_share: row.price_per_share, quantity: row.quantity }); setEditing(row.id); setErrors({}); setModal(true); };
   const closeModal = () => { setModal(false); setErrors({}); };
 
   const validate = () => {
@@ -49,32 +48,21 @@ export default function Equity() {
     const e = validate();
     if (Object.keys(e).length) { setErrors(e); return; }
     try {
-      if (editing) {
-        await updateEquity(editing, form);
-        showToast('Stock updated successfully!');
-      } else {
-        await addEquity(form);
-        showToast('Stock added successfully!');
-      }
-      closeModal();
-      load();
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Operation failed', 'error');
-    }
+      if (editing) { await updateEquity(editing, form); showToast('Stock updated successfully!'); }
+      else { await addEquity(form); showToast('Stock added successfully!'); }
+      closeModal(); load();
+    } catch (err) { showToast(err.response?.data?.message || 'Operation failed', 'error'); }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this stock entry?')) return;
-    try {
-      await deleteEquity(id);
-      showToast('Stock deleted successfully!');
-      load();
-    } catch { showToast('Failed to delete entry', 'error'); }
+    try { await deleteEquity(id); showToast('Stock deleted successfully!'); load(); }
+    catch { showToast('Failed to delete entry', 'error'); }
   };
 
   const totalAmt = Number(form.price_per_share || 0) * Number(form.quantity || 0);
 
-  if (loading) return <div className="page" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}><div style={{ fontFamily: 'JetBrains Mono', color: 'var(--muted)', fontSize: 12, letterSpacing: '0.2em' }}>LOADING...</div></div>;
+  if (loading) return <div className="loading-wrap"><div className="loading-text">LOADING...</div></div>;
 
   return (
     <div className="page">
@@ -82,12 +70,12 @@ export default function Equity() {
 
       <div className="page-header">
         <div className="page-greeting">Portfolio</div>
-        <div className="page-title">Equity <span>Investments</span></div>
+        <div className="page-title">Equity Investments</div>
       </div>
 
-      <div className="stat-card" style={{ marginBottom: 28 }}>
+      <div className="stat-card" style={{ marginBottom: 24 }}>
         <div className="stat-label">Total Amount Invested in Equity</div>
-        <div className="stat-value green">{fmt(total)}</div>
+        <div className="stat-value primary">{fmt(total)}</div>
       </div>
 
       <div className="section">
@@ -101,33 +89,20 @@ export default function Equity() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr>
-                <th>Stock Name</th>
-                <th>Exchange</th>
-                <th>Invested Date</th>
-                <th>Quantity</th>
-                <th>Price / Share</th>
-                <th>Total Invested</th>
-                <th>Actions</th>
-              </tr>
+              <tr><th>Stock Name</th><th>Exchange</th><th>Invested Date</th><th>Quantity</th><th>Price / Share</th><th>Total Invested</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr className="empty-row"><td colSpan={7}>No equity entries yet — click ADD to get started</td></tr>
               ) : rows.map(r => (
                 <tr key={r.id}>
-                  <td style={{ fontWeight: 500 }}>{r.stock_name}</td>
+                  <td style={{ fontWeight: 500, color: '#111827' }}>{r.stock_name}</td>
                   <td><span className={`badge ${r.exchange === 'NSE' ? 'badge-green' : 'badge-amber'}`}>{r.exchange}</span></td>
                   <td className="td-mono">{fmtDate(r.invested_date)}</td>
                   <td className="td-mono">{r.quantity}</td>
                   <td className="td-mono">{fmt(r.price_per_share)}</td>
                   <td className="td-green">{fmt(r.total_amount)}</td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button className="btn btn-edit" onClick={() => openEdit(r)}>Edit</button>
-                      <button className="btn btn-danger" onClick={() => handleDelete(r.id)}>Delete</button>
-                    </div>
-                  </td>
+                  <td><div style={{ display: 'flex', gap: 6 }}><button className="btn btn-edit" onClick={() => openEdit(r)}>Edit</button><button className="btn btn-danger" onClick={() => handleDelete(r.id)}>Delete</button></div></td>
                 </tr>
               ))}
             </tbody>
@@ -142,13 +117,11 @@ export default function Equity() {
               <div className="modal-title">{editing ? 'Edit Stock' : 'Add Stock'}</div>
               <button className="modal-close" onClick={closeModal}>×</button>
             </div>
-
             <div className="form-group">
               <label className="form-label">Stock Name</label>
               <input className={`form-input${errors.stock_name ? ' error' : ''}`} placeholder="e.g. Reliance Industries" value={form.stock_name} onChange={e => setForm({ ...form, stock_name: e.target.value })} />
               {errors.stock_name && <div className="form-error">{errors.stock_name}</div>}
             </div>
-
             <div className="form-group">
               <label className="form-label">Exchange</label>
               <select className={`form-select${errors.exchange ? ' error' : ''}`} value={form.exchange} onChange={e => setForm({ ...form, exchange: e.target.value })}>
@@ -158,13 +131,11 @@ export default function Equity() {
               </select>
               {errors.exchange && <div className="form-error">{errors.exchange}</div>}
             </div>
-
             <div className="form-group">
               <label className="form-label">Invested Date</label>
               <input type="date" className={`form-input${errors.invested_date ? ' error' : ''}`} value={form.invested_date} onChange={e => setForm({ ...form, invested_date: e.target.value })} />
               {errors.invested_date && <div className="form-error">{errors.invested_date}</div>}
             </div>
-
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label">Price per Share (₹)</label>
@@ -177,12 +148,10 @@ export default function Equity() {
                 {errors.quantity && <div className="form-error">{errors.quantity}</div>}
               </div>
             </div>
-
             <div className="form-total">
               <span className="form-total-label">Total Invested</span>
-              <span>{fmt(totalAmt)}</span>
+              <span className="form-total-value">{fmt(totalAmt)}</span>
             </div>
-
             <div className="form-footer">
               <button className="btn btn-ghost" onClick={closeModal}>Cancel</button>
               <button className="btn btn-primary" onClick={handleSubmit}>{editing ? 'Save Changes' : 'Add Stock'}</button>

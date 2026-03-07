@@ -7,6 +7,14 @@ const fmt     = (n) => '₹ ' + Number(n || 0).toLocaleString('en-IN', { minimum
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
 const EMPTY   = { bank_name: '', invested_date: '', amount_invested: '', tenure_months: '', maturity_date: '' };
 
+// Auto-calculate maturity date from invested date + tenure months
+const calcMaturityDate = (invested_date, tenure_months) => {
+  if (!invested_date || !tenure_months || Number(tenure_months) <= 0) return '';
+  const date = new Date(invested_date);
+  date.setMonth(date.getMonth() + Number(tenure_months));
+  return date.toISOString().split('T')[0]; // YYYY-MM-DD
+};
+
 export default function FixedDeposits() {
   const [rows, setRows]       = useState([]);
   const [total, setTotal]     = useState(0);
@@ -30,13 +38,25 @@ export default function FixedDeposits() {
 
   const showToast  = (message, type = 'success') => setToast({ message, type });
   const closeToast = () => setToast(null);
-
-  const openAdd = () => { setForm(EMPTY); setEditing(null); setErrors({}); setModal(true); };
-  const openEdit = (row) => {
+  const openAdd    = () => { setForm(EMPTY); setEditing(null); setErrors({}); setModal(true); };
+  const openEdit   = (row) => {
     setForm({ bank_name: row.bank_name, invested_date: row.invested_date, amount_invested: row.amount_invested, tenure_months: row.tenure_months, maturity_date: row.maturity_date });
     setEditing(row.id); setErrors({}); setModal(true);
   };
   const closeModal = () => { setModal(false); setErrors({}); };
+
+  // Handle form field changes — auto-calculate maturity date when invested_date or tenure_months change
+  const handleFormChange = (field, value) => {
+    const updated = { ...form, [field]: value };
+    if (field === 'invested_date' || field === 'tenure_months') {
+      const maturity = calcMaturityDate(
+        field === 'invested_date' ? value : updated.invested_date,
+        field === 'tenure_months' ? value : updated.tenure_months
+      );
+      updated.maturity_date = maturity;
+    }
+    setForm(updated);
+  };
 
   const validate = () => {
     const e = {};
@@ -52,29 +72,19 @@ export default function FixedDeposits() {
     const e = validate();
     if (Object.keys(e).length) { setErrors(e); return; }
     try {
-      if (editing) {
-        await updateFD(editing, form);
-        showToast('Fixed deposit updated successfully!');
-      } else {
-        await addFD(form);
-        showToast('Fixed deposit added successfully!');
-      }
+      if (editing) { await updateFD(editing, form); showToast('Fixed deposit updated successfully!'); }
+      else { await addFD(form); showToast('Fixed deposit added successfully!'); }
       closeModal(); load();
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Operation failed', 'error');
-    }
+    } catch (err) { showToast(err.response?.data?.message || 'Operation failed', 'error'); }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this fixed deposit?')) return;
-    try {
-      await deleteFD(id);
-      showToast('Fixed deposit deleted successfully!');
-      load();
-    } catch { showToast('Failed to delete entry', 'error'); }
+    try { await deleteFD(id); showToast('Fixed deposit deleted!'); load(); }
+    catch { showToast('Failed to delete entry', 'error'); }
   };
 
-  if (loading) return <div className="page" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}><div style={{ fontFamily: 'JetBrains Mono', color: 'var(--muted)', fontSize: 12, letterSpacing: '0.2em' }}>LOADING...</div></div>;
+  if (loading) return <div className="loading-wrap"><div className="loading-text">LOADING...</div></div>;
 
   return (
     <div className="page">
@@ -82,12 +92,12 @@ export default function FixedDeposits() {
 
       <div className="page-header">
         <div className="page-greeting">Portfolio</div>
-        <div className="page-title">Fixed <span>Deposits</span></div>
+        <div className="page-title">Fixed Deposits</div>
       </div>
 
-      <div className="stat-card" style={{ marginBottom: 28 }}>
+      <div className="stat-card" style={{ marginBottom: 24 }}>
         <div className="stat-label">Total Amount Invested in Fixed Deposits</div>
-        <div className="stat-value" style={{ color: '#50a0ff' }}>{fmt(total)}</div>
+        <div className="stat-value green">{fmt(total)}</div>
       </div>
 
       <div className="section">
@@ -101,31 +111,19 @@ export default function FixedDeposits() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr>
-                <th>Bank Name</th>
-                <th>Invested Date</th>
-                <th>Amount Invested</th>
-                <th>Tenure</th>
-                <th>Maturity Date</th>
-                <th>Actions</th>
-              </tr>
+              <tr><th>Bank Name</th><th>Invested Date</th><th>Amount Invested</th><th>Tenure</th><th>Maturity Date</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr className="empty-row"><td colSpan={6}>No fixed deposits yet — click ADD to get started</td></tr>
               ) : rows.map(r => (
                 <tr key={r.id}>
-                  <td style={{ fontWeight: 500 }}>{r.bank_name}</td>
+                  <td style={{ fontWeight: 500, color: '#111827' }}>{r.bank_name}</td>
                   <td className="td-mono">{fmtDate(r.invested_date)}</td>
                   <td className="td-green">{fmt(r.amount_invested)}</td>
                   <td><span className="badge badge-blue">{r.tenure_months} mo</span></td>
                   <td className="td-mono">{fmtDate(r.maturity_date)}</td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button className="btn btn-edit" onClick={() => openEdit(r)}>Edit</button>
-                      <button className="btn btn-danger" onClick={() => handleDelete(r.id)}>Delete</button>
-                    </div>
-                  </td>
+                  <td><div style={{ display: 'flex', gap: 6 }}><button className="btn btn-edit" onClick={() => openEdit(r)}>Edit</button><button className="btn btn-danger" onClick={() => handleDelete(r.id)}>Delete</button></div></td>
                 </tr>
               ))}
             </tbody>
@@ -143,19 +141,19 @@ export default function FixedDeposits() {
 
             <div className="form-group">
               <label className="form-label">Bank Name</label>
-              <input className={`form-input${errors.bank_name ? ' error' : ''}`} placeholder="e.g. HDFC Bank" value={form.bank_name} onChange={e => setForm({ ...form, bank_name: e.target.value })} />
+              <input className={`form-input${errors.bank_name ? ' error' : ''}`} placeholder="e.g. HDFC Bank" value={form.bank_name} onChange={e => handleFormChange('bank_name', e.target.value)} />
               {errors.bank_name && <div className="form-error">{errors.bank_name}</div>}
             </div>
 
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label">Invested Date</label>
-                <input type="date" className={`form-input${errors.invested_date ? ' error' : ''}`} value={form.invested_date} onChange={e => setForm({ ...form, invested_date: e.target.value })} />
+                <input type="date" className={`form-input${errors.invested_date ? ' error' : ''}`} value={form.invested_date} onChange={e => handleFormChange('invested_date', e.target.value)} />
                 {errors.invested_date && <div className="form-error">{errors.invested_date}</div>}
               </div>
               <div className="form-group">
                 <label className="form-label">Amount Invested (₹)</label>
-                <input type="number" className={`form-input${errors.amount_invested ? ' error' : ''}`} placeholder="0.00" value={form.amount_invested} onChange={e => setForm({ ...form, amount_invested: e.target.value })} />
+                <input type="number" className={`form-input${errors.amount_invested ? ' error' : ''}`} placeholder="0.00" value={form.amount_invested} onChange={e => handleFormChange('amount_invested', e.target.value)} />
                 {errors.amount_invested && <div className="form-error">{errors.amount_invested}</div>}
               </div>
             </div>
@@ -163,12 +161,12 @@ export default function FixedDeposits() {
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label">Tenure (Months)</label>
-                <input type="number" className={`form-input${errors.tenure_months ? ' error' : ''}`} placeholder="12" value={form.tenure_months} onChange={e => setForm({ ...form, tenure_months: e.target.value })} />
+                <input type="number" className={`form-input${errors.tenure_months ? ' error' : ''}`} placeholder="12" value={form.tenure_months} onChange={e => handleFormChange('tenure_months', e.target.value)} />
                 {errors.tenure_months && <div className="form-error">{errors.tenure_months}</div>}
               </div>
               <div className="form-group">
-                <label className="form-label">Maturity Date</label>
-                <input type="date" className={`form-input${errors.maturity_date ? ' error' : ''}`} value={form.maturity_date} onChange={e => setForm({ ...form, maturity_date: e.target.value })} />
+                <label className="form-label">Maturity Date (Auto-calculated)</label>
+                <input type="date" className={`form-input${errors.maturity_date ? ' error' : ''}`} value={form.maturity_date} onChange={e => handleFormChange('maturity_date', e.target.value)} />
                 {errors.maturity_date && <div className="form-error">{errors.maturity_date}</div>}
               </div>
             </div>

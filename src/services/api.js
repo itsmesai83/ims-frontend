@@ -8,30 +8,21 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' }
 });
 
-// ── HOME ──────────────────────────────────────────────────
 export const getHomeSummary = () => api.get('/home/summary');
-
-// ── EQUITY ───────────────────────────────────────────────
-export const getEquity     = () => api.get('/equity');
-export const addEquity     = (data) => api.post('/equity', data);
-export const updateEquity  = (id, data) => api.put(`/equity/${id}`, data);
-export const deleteEquity  = (id) => api.delete(`/equity/${id}`);
-
-// ── MUTUAL FUNDS - SIP ────────────────────────────────────
-export const getMFSummary  = () => api.get('/mutual-funds/summary');
-export const getSIP        = () => api.get('/mutual-funds/sip');
-export const addSIP        = (data) => api.post('/mutual-funds/sip', data);
-export const updateSIP     = (id, data) => api.put(`/mutual-funds/sip/${id}`, data);
-export const deleteSIP     = (id) => api.delete(`/mutual-funds/sip/${id}`);
-
-// ── MUTUAL FUNDS - LUMPSUM ────────────────────────────────
-export const getLumpsum    = () => api.get('/mutual-funds/lumpsum');
-export const addLumpsum    = (data) => api.post('/mutual-funds/lumpsum', data);
-export const updateLumpsum = (id, data) => api.put(`/mutual-funds/lumpsum/${id}`, data);
-export const deleteLumpsum = (id) => api.delete(`/mutual-funds/lumpsum/${id}`);
-
-// ── FIXED DEPOSITS ────────────────────────────────────────
-export const getFD         = () => api.get('/fixed-deposits');
-export const addFD         = (data) => api.post('/fixed-deposits', data);
-export const updateFD      = (id, data) => api.put(`/fixed-deposits/${id}`, data);
-export const deleteFD      = (id) => api.delete(`/fixed-deposits/${id}`);
+export const getEquity      = () => api.get('/equity');
+export const addEquity      = (data) => api.post('/equity', data);
+export const updateEquity   = (id, data) => api.put(`/equity/${id}`, data);
+export const deleteEquity   = (id) => api.delete(`/equity/${id}`);
+export const getMFSummary   = () => api.get('/mutual-funds/summary');
+export const getSIP         = () => api.get('/mutual-funds/sip');
+export const addSIP         = (data) => api.post('/mutual-funds/sip', data);
+export const updateSIP      = (id, data) => api.put(`/mutual-funds/sip/${id}`, data);
+export const deleteSIP      = (id) => api.delete(`/mutual-funds/sip/${id}`);
+export const getLumpsum     = () => api.get('/mutual-funds/lumpsum');
+export const addLumpsum     = (data) => api.post('/mutual-funds/lumpsum', data);
+export const updateLumpsum  = (id, data) => api.put(`/mutual-funds/lumpsum/${id}`, data);
+export const deleteLumpsum  = (id) => api.delete(`/mutual-funds/lumpsum/${id}`);
+export const getFD          = () => api.get('/fixed-deposits');
+export const addFD          = (data) => api.post('/fixed-deposits', data);
+export const updateFD       = (id, data) => api.put(`/fixed-deposits/${id}`, data);
+export const deleteFD       = (id) => api.delete(`/fixed-deposits/${id}`);

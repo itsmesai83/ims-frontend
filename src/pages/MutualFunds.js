@@ -9,17 +9,34 @@ const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-dig
 const EMPTY_SIP     = { fund_name: '', sip_amount: '', frequency: '', sip_date: '' };
 const EMPTY_LUMPSUM = { fund_name: '', amount_invested: '', purchased_date: '' };
 
+// Calculate installments paid till today
+const calcInstallments = (sip_date, frequency) => {
+  const today = new Date();
+  const start = new Date(sip_date);
+  if (start > today) return 1;
+  if (frequency === 'Monthly') {
+    const months = (today.getFullYear() - start.getFullYear()) * 12 + (today.getMonth() - start.getMonth());
+    return Math.floor(months) + 1;
+  } else if (frequency === 'Quarterly') {
+    const months = (today.getFullYear() - start.getFullYear()) * 12 + (today.getMonth() - start.getMonth());
+    return Math.floor(months / 3) + 1;
+  } else if (frequency === 'Yearly') {
+    return Math.floor(today.getFullYear() - start.getFullYear()) + 1;
+  }
+  return 1;
+};
+
 export default function MutualFunds() {
-  const [tab, setTab]           = useState('sip');
-  const [summary, setSummary]   = useState(null);
-  const [sipRows, setSipRows]   = useState([]);
-  const [lsRows, setLsRows]     = useState([]);
-  const [modal, setModal]       = useState(false);
-  const [form, setForm]         = useState(EMPTY_SIP);
-  const [editing, setEditing]   = useState(null);
-  const [errors, setErrors]     = useState({});
-  const [toast, setToast]       = useState(null);
-  const [loading, setLoading]   = useState(true);
+  const [tab, setTab]         = useState('sip');
+  const [summary, setSummary] = useState(null);
+  const [sipRows, setSipRows] = useState([]);
+  const [lsRows, setLsRows]   = useState([]);
+  const [modal, setModal]     = useState(false);
+  const [form, setForm]       = useState(EMPTY_SIP);
+  const [editing, setEditing] = useState(null);
+  const [errors, setErrors]   = useState({});
+  const [toast, setToast]     = useState(null);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -35,13 +52,8 @@ export default function MutualFunds() {
 
   const showToast  = (message, type = 'success') => setToast({ message, type });
   const closeToast = () => setToast(null);
-
-  const openAdd = () => {
-    setForm(tab === 'sip' ? EMPTY_SIP : EMPTY_LUMPSUM);
-    setEditing(null); setErrors({}); setModal(true);
-  };
-
-  const openEdit = (row) => {
+  const openAdd    = () => { setForm(tab === 'sip' ? EMPTY_SIP : EMPTY_LUMPSUM); setEditing(null); setErrors({}); setModal(true); };
+  const openEdit   = (row) => {
     if (tab === 'sip') setForm({ fund_name: row.fund_name, sip_amount: row.sip_amount, frequency: row.frequency, sip_date: row.sip_date });
     else setForm({ fund_name: row.fund_name, amount_invested: row.amount_invested, purchased_date: row.purchased_date });
     setEditing(row.id); setErrors({}); setModal(true);
@@ -69,29 +81,25 @@ export default function MutualFunds() {
     const e = tab === 'sip' ? validateSIP() : validateLumpsum();
     if (Object.keys(e).length) { setErrors(e); return; }
     try {
-      if (tab === 'sip') {
-        editing ? await updateSIP(editing, form) : await addSIP(form);
-        showToast(editing ? 'SIP updated successfully!' : 'SIP added successfully!');
-      } else {
-        editing ? await updateLumpsum(editing, form) : await addLumpsum(form);
-        showToast(editing ? 'Lumpsum updated successfully!' : 'Lumpsum added successfully!');
-      }
+      if (tab === 'sip') { editing ? await updateSIP(editing, form) : await addSIP(form); showToast(editing ? 'SIP updated!' : 'SIP added successfully!'); }
+      else { editing ? await updateLumpsum(editing, form) : await addLumpsum(form); showToast(editing ? 'Lumpsum updated!' : 'Lumpsum added successfully!'); }
       closeModal(); load();
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Operation failed', 'error');
-    }
+    } catch (err) { showToast(err.response?.data?.message || 'Operation failed', 'error'); }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this entry?')) return;
-    try {
-      tab === 'sip' ? await deleteSIP(id) : await deleteLumpsum(id);
-      showToast('Entry deleted successfully!');
-      load();
-    } catch { showToast('Failed to delete entry', 'error'); }
+    try { tab === 'sip' ? await deleteSIP(id) : await deleteLumpsum(id); showToast('Entry deleted!'); load(); }
+    catch { showToast('Failed to delete entry', 'error'); }
   };
 
-  if (loading) return <div className="page" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}><div style={{ fontFamily: 'JetBrains Mono', color: 'var(--muted)', fontSize: 12, letterSpacing: '0.2em' }}>LOADING...</div></div>;
+  // Calculate actual SIP total based on installments
+  const sipInvested = sipRows.reduce((acc, sip) => {
+    const inst = calcInstallments(sip.sip_date, sip.frequency);
+    return acc + (Number(sip.sip_amount) * inst);
+  }, 0);
+
+  if (loading) return <div className="loading-wrap"><div className="loading-text">LOADING...</div></div>;
 
   return (
     <div className="page">
@@ -99,22 +107,23 @@ export default function MutualFunds() {
 
       <div className="page-header">
         <div className="page-greeting">Portfolio</div>
-        <div className="page-title">Mutual <span>Funds</span></div>
+        <div className="page-title">Mutual Funds</div>
       </div>
 
       <div className="stat-card" style={{ marginBottom: 16 }}>
         <div className="stat-label">Total Amount Invested in Mutual Funds</div>
-        <div className="stat-value amber">{fmt(summary?.totalInvested)}</div>
+        <div className="stat-value amber">{fmt((summary?.lumpsumTotal || 0) + sipInvested)}</div>
       </div>
 
-      <div className="stats-grid stats-grid-2" style={{ marginBottom: 28 }}>
+      <div className="stats-grid stats-grid-2" style={{ marginBottom: 24 }}>
         <div className="stat-card">
           <div className="stat-label">Total SIP Invested</div>
-          <div className="stat-value green">{fmt(summary?.sipTotal)}</div>
+          <div className="stat-value primary">{fmt(sipInvested)}</div>
+          <div className="stat-sub">Based on installments paid till today</div>
         </div>
         <div className="stat-card">
           <div className="stat-label">Total Lumpsum Invested</div>
-          <div className="stat-value" style={{ color: '#50a0ff' }}>{fmt(summary?.lumpsumTotal)}</div>
+          <div className="stat-value green">{fmt(summary?.lumpsumTotal)}</div>
         </div>
       </div>
 
@@ -123,7 +132,6 @@ export default function MutualFunds() {
           <div className={`tab${tab === 'sip' ? ' active' : ''}`} onClick={() => setTab('sip')}>SIP</div>
           <div className={`tab${tab === 'lumpsum' ? ' active' : ''}`} onClick={() => setTab('lumpsum')}>Lumpsum</div>
         </div>
-
         <div className="section-header">
           <div>
             <div className="section-title">{tab === 'sip' ? 'SIP Investments' : 'Lumpsum Investments'}</div>
@@ -131,23 +139,27 @@ export default function MutualFunds() {
           </div>
           <button className="btn btn-primary" onClick={openAdd}>+ Add</button>
         </div>
-
         <div className="table-wrap">
           {tab === 'sip' ? (
             <table>
-              <thead><tr><th>Fund Name</th><th>SIP Amount</th><th>Frequency</th><th>SIP Date</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Fund Name</th><th>SIP Amount</th><th>Frequency</th><th>SIP Date</th><th>Installments Paid</th><th>Total Invested</th><th>Actions</th></tr></thead>
               <tbody>
                 {sipRows.length === 0 ? (
-                  <tr className="empty-row"><td colSpan={5}>No SIP entries yet — click ADD to get started</td></tr>
-                ) : sipRows.map(r => (
-                  <tr key={r.id}>
-                    <td style={{ fontWeight: 500 }}>{r.fund_name}</td>
-                    <td className="td-green">{fmt(r.sip_amount)}</td>
-                    <td><span className="badge badge-blue">{r.frequency}</span></td>
-                    <td className="td-mono">{fmtDate(r.sip_date)}</td>
-                    <td><div style={{ display: 'flex', gap: 6 }}><button className="btn btn-edit" onClick={() => openEdit(r)}>Edit</button><button className="btn btn-danger" onClick={() => handleDelete(r.id)}>Delete</button></div></td>
-                  </tr>
-                ))}
+                  <tr className="empty-row"><td colSpan={7}>No SIP entries yet — click ADD to get started</td></tr>
+                ) : sipRows.map(r => {
+                  const inst = calcInstallments(r.sip_date, r.frequency);
+                  return (
+                    <tr key={r.id}>
+                      <td style={{ fontWeight: 500, color: '#111827' }}>{r.fund_name}</td>
+                      <td className="td-mono">{fmt(r.sip_amount)}</td>
+                      <td><span className="badge badge-blue">{r.frequency}</span></td>
+                      <td className="td-mono">{fmtDate(r.sip_date)}</td>
+                      <td className="td-mono">{inst}</td>
+                      <td className="td-green">{fmt(Number(r.sip_amount) * inst)}</td>
+                      <td><div style={{ display: 'flex', gap: 6 }}><button className="btn btn-edit" onClick={() => openEdit(r)}>Edit</button><button className="btn btn-danger" onClick={() => handleDelete(r.id)}>Delete</button></div></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : (
@@ -158,7 +170,7 @@ export default function MutualFunds() {
                   <tr className="empty-row"><td colSpan={4}>No lumpsum entries yet — click ADD to get started</td></tr>
                 ) : lsRows.map(r => (
                   <tr key={r.id}>
-                    <td style={{ fontWeight: 500 }}>{r.fund_name}</td>
+                    <td style={{ fontWeight: 500, color: '#111827' }}>{r.fund_name}</td>
                     <td className="td-green">{fmt(r.amount_invested)}</td>
                     <td className="td-mono">{fmtDate(r.purchased_date)}</td>
                     <td><div style={{ display: 'flex', gap: 6 }}><button className="btn btn-edit" onClick={() => openEdit(r)}>Edit</button><button className="btn btn-danger" onClick={() => handleDelete(r.id)}>Delete</button></div></td>
@@ -177,13 +189,11 @@ export default function MutualFunds() {
               <div className="modal-title">{editing ? 'Edit' : 'Add'} {tab === 'sip' ? 'SIP' : 'Lumpsum'}</div>
               <button className="modal-close" onClick={closeModal}>×</button>
             </div>
-
             <div className="form-group">
               <label className="form-label">Fund Name</label>
               <input className={`form-input${errors.fund_name ? ' error' : ''}`} placeholder="e.g. HDFC Mid Cap Fund" value={form.fund_name} onChange={e => setForm({ ...form, fund_name: e.target.value })} />
               {errors.fund_name && <div className="form-error">{errors.fund_name}</div>}
             </div>
-
             {tab === 'sip' ? (
               <>
                 <div className="form-group">
@@ -221,7 +231,6 @@ export default function MutualFunds() {
                 </div>
               </>
             )}
-
             <div className="form-footer">
               <button className="btn btn-ghost" onClick={closeModal}>Cancel</button>
               <button className="btn btn-primary" onClick={handleSubmit}>{editing ? 'Save Changes' : 'Add'}</button>
