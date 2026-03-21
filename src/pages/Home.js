@@ -1,12 +1,12 @@
 // src/pages/Home.js
 import { useState, useEffect } from 'react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
-import { getHomeSummary, getSIP } from '../services/api';
+import { getHomeSummary, getSIP, getEquity } from '../services/api';
+import { fetchAllStockPrices } from '../services/stockApi';
 
 const COLORS = ['#1a56db', '#d97706', '#059669'];
 const fmt = (n) => '₹ ' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// Calculate total SIP amount invested based on installments done till today
 const calcSIPInvested = (sipRows) => {
   const today = new Date();
   let total = 0;
@@ -42,15 +42,26 @@ const CustomTooltip = ({ active, payload }) => {
 };
 
 export default function Home({ userName }) {
-  const [data, setData]       = useState(null);
-  const [sipRows, setSipRows] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [data, setData]               = useState(null);
+  const [sipRows, setSipRows]         = useState([]);
+  const [equityRows, setEquityRows]   = useState([]);
+  const [prices, setPrices]           = useState({});
+  const [priceLoading, setPriceLoading] = useState(false);
+  const [loading, setLoading]         = useState(true);
 
   const load = async () => {
     try {
-      const [sumRes, sipRes] = await Promise.all([getHomeSummary(), getSIP()]);
+      const [sumRes, sipRes, eqRes] = await Promise.all([getHomeSummary(), getSIP(), getEquity()]);
       setData(sumRes.data.data);
       setSipRows(sipRes.data.data);
+      setEquityRows(eqRes.data.data);
+      // Fetch live prices for equity
+      if (eqRes.data.data.length) {
+        setPriceLoading(true);
+        const priceData = await fetchAllStockPrices(eqRes.data.data);
+        setPrices(priceData);
+        setPriceLoading(false);
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -62,18 +73,27 @@ export default function Home({ userName }) {
 
   if (loading) return <div className="loading-wrap"><div className="loading-text">LOADING...</div></div>;
 
-  // Calculate actual SIP invested amount based on installments
   const sipInvested     = calcSIPInvested(sipRows);
   const lumpsumInvested = data?.mutualFunds?.lumpsumTotal || 0;
   const mfTotal         = sipInvested + lumpsumInvested;
-  const equityTotal     = data?.equity?.total || 0;
+  const equityInvested  = data?.equity?.total || 0;
   const fdTotal         = data?.fixedDeposits?.total || 0;
-  const grandTotal      = equityTotal + mfTotal + fdTotal;
+  const grandTotal      = equityInvested + mfTotal + fdTotal;
+
+  // Calculate current equity value from live prices
+  const equityCurrent = equityRows.reduce((acc, r) => {
+    const key   = `${r.stock_name}_${r.exchange}`;
+    const price = prices[key]?.price;
+    return acc + (price ? price * Number(r.quantity) : Number(r.total_amount));
+  }, 0);
+  const equityGain    = equityCurrent - equityInvested;
+  const equityGainPct = equityInvested > 0 ? ((equityGain / equityInvested) * 100).toFixed(2) : 0;
+  const equityIsUp    = equityGain >= 0;
 
   const pieData = [
-    { name: 'Equity',         value: equityTotal },
-    { name: 'Mutual Funds',   value: mfTotal     },
-    { name: 'Fixed Deposits', value: fdTotal      },
+    { name: 'Equity',         value: equityCurrent || equityInvested },
+    { name: 'Mutual Funds',   value: mfTotal },
+    { name: 'Fixed Deposits', value: fdTotal },
   ];
   const hasData = pieData.some(p => p.value > 0);
 
@@ -95,16 +115,31 @@ export default function Home({ userName }) {
 
       {/* Breakdown Cards */}
       <div className="stats-grid stats-grid-3" style={{ marginBottom: 24 }}>
+
+        {/* Equity Card — shows both invested and current value */}
         <div className="stat-card">
           <div className="stat-label">Equity</div>
-          <div className="stat-value primary">{fmt(equityTotal)}</div>
-          <div className="stat-sub">{data?.equity?.count} stock{data?.equity?.count !== 1 ? 's' : ''}</div>
+          <div className="stat-value primary">{fmt(equityInvested)}</div>
+          <div className="stat-sub">Invested · {data?.equity?.count} stock{data?.equity?.count !== 1 ? 's' : ''}</div>
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+            <div style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--muted)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 4 }}>
+              Current Value {priceLoading && <span style={{ color: 'var(--muted-lt)' }}>· updating</span>}
+            </div>
+            <div style={{ fontFamily: 'var(--num)', fontSize: 18, fontWeight: 500, color: equityIsUp ? 'var(--green)' : 'var(--red)', letterSpacing: '-0.3px' }}>
+              {fmt(equityCurrent)}
+            </div>
+            <div style={{ fontFamily: 'var(--num)', fontSize: 11, color: equityIsUp ? 'var(--green)' : 'var(--red)', marginTop: 3 }}>
+              {equityIsUp ? '▲' : '▼'} {fmt(Math.abs(equityGain))} ({Math.abs(equityGainPct)}%)
+            </div>
+          </div>
         </div>
+
         <div className="stat-card">
           <div className="stat-label">Mutual Funds</div>
           <div className="stat-value amber">{fmt(mfTotal)}</div>
           <div className="stat-sub">{data?.mutualFunds?.count} fund{data?.mutualFunds?.count !== 1 ? 's' : ''} · SIP {fmt(sipInvested)} invested</div>
         </div>
+
         <div className="stat-card">
           <div className="stat-label">Fixed Deposits</div>
           <div className="stat-value green">{fmt(fdTotal)}</div>
@@ -133,7 +168,7 @@ export default function Home({ userName }) {
         <div className="section-header">
           <div>
             <div className="section-title">Holdings Overview</div>
-            <div className="section-sub">Portfolio allocation by category · SIP amount reflects actual installments paid till today</div>
+            <div className="section-sub">Portfolio allocation · Equity reflects current market value · SIP reflects installments paid till today</div>
           </div>
         </div>
         <div className="chart-wrap">
